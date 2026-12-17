@@ -239,6 +239,7 @@ class Job:
             and (not self.image_path or Path(self.image_path).is_file())
             and frames_ok,
             "can_favorite": self.bucket == "archive",
+            "can_archive": self.bucket == "favorites",
         }
         if self.type == "long":
             d["children"] = [c.to_dict(self.id) for c in self.children]
@@ -687,6 +688,17 @@ class JobManager:
             if job.bucket != "archive":
                 raise ValueError("只有归档中的任务可以收藏")
             self._move_job_bucket(job, "favorites")
+            self._schedule_persist()
+            return job.to_dict()
+
+    async def archive_job(self, job_id: str) -> dict[str, Any]:
+        async with self._lock:
+            job = self._jobs.get(job_id)
+            if not job:
+                raise KeyError(job_id)
+            if job.bucket != "favorites":
+                raise ValueError("只有收藏夹中的任务可以归档")
+            self._move_job_bucket(job, "archive")
             self._schedule_persist()
             return job.to_dict()
 

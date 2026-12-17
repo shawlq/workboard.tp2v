@@ -215,7 +215,9 @@ async def job_image(job_id: str, index: int | None = None) -> FileResponse:
 
 
 @app.get("/api/jobs/{job_id}/output")
-async def job_output(job_id: str, child: str | None = None) -> FileResponse:
+async def job_output(
+    job_id: str, child: str | None = None, download: bool = False
+) -> FileResponse:
     path = manager.resolve_output(job_id, child)
     if not path:
         raise HTTPException(404, "output not found")
@@ -224,6 +226,16 @@ async def job_output(job_id: str, child: str | None = None) -> FileResponse:
     if not str(resolved).startswith(str(data_root)) or not resolved.is_file():
         raise HTTPException(404, "output not found")
     media = "video/mp4" if resolved.suffix.lower() == ".mp4" else None
+    if download:
+        name = resolved.name
+        if not name.lower().endswith(".mp4"):
+            name = f"{safe_stem(resolved.stem)}.mp4"
+        return FileResponse(
+            resolved,
+            media_type=media or "application/octet-stream",
+            filename=name,
+            content_disposition_type="attachment",
+        )
     return FileResponse(resolved, media_type=media)
 
 
@@ -232,7 +244,7 @@ async def job_hls(job_id: str, name: str) -> FileResponse:
     """Serve a file from the final output's sibling `{stem}.hls/` directory."""
     if "/" in name or "\\" in name or name in (".", "..") or ".." in name:
         raise HTTPException(400, "invalid name")
-    mp4 = manager.resolve_output(job_id, child=None)
+    mp4 = manager.resolve_output(job_id)
     if not mp4:
         raise HTTPException(404, "output not found")
     hls_root = hls_dir_for(mp4).resolve()
@@ -256,6 +268,17 @@ async def job_hls(job_id: str, name: str) -> FileResponse:
 async def favorite_job(job_id: str) -> dict:
     try:
         job = await manager.favorite_job(job_id)
+    except KeyError:
+        raise HTTPException(404, "job not found")
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return {"job": job}
+
+
+@app.post("/api/jobs/{job_id}/archive")
+async def archive_job(job_id: str) -> dict:
+    try:
+        job = await manager.archive_job(job_id)
     except KeyError:
         raise HTTPException(404, "job not found")
     except ValueError as e:

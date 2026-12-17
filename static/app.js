@@ -314,6 +314,22 @@
     player.play().catch(() => {});
   }
 
+  function downloadMp4(url, title) {
+    if (!url) return;
+    const sep = url.includes("?") ? "&" : "?";
+    const stem = String(title || "video")
+      .replace(/[^\w.\-\u4e00-\u9fff]+/g, "_")
+      .replace(/^_+|_+$/g, "")
+      .slice(0, 80) || "video";
+    const a = document.createElement("a");
+    a.href = `${url}${sep}download=1`;
+    a.download = `${stem}.mp4`;
+    a.rel = "noopener";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+
   function syncCheckedWithJobs(jobs) {
     const ids = new Set(jobs.map((j) => j.id));
     [...state.checked].forEach((id) => {
@@ -374,6 +390,7 @@
       const canStop =
         state.activeBucket === "queue" && (job.can_stop === true || job.status === "running");
       const canFavorite = state.activeBucket === "archive" && job.can_favorite !== false;
+      const canArchive = state.activeBucket === "favorites" && job.can_archive !== false;
       const expandBtn =
         job.type === "long"
           ? `<button type="button" class="expand" data-expand="${job.id}">${
@@ -391,7 +408,13 @@
       const favoriteHtml = canFavorite
         ? `<button type="button" class="btn-ghost btn-favorite" data-favorite="${job.id}">收藏</button>`
         : "";
+      const archiveHtml = canArchive
+        ? `<button type="button" class="btn-ghost" data-archive="${job.id}">归档</button>`
+        : "";
       const detailHtml = `<button type="button" class="btn-ghost" data-detail="${job.id}">详情</button>`;
+      const downloadHtml = job.output_url
+        ? `<button type="button" class="btn-ghost" data-download="${job.id}" title="下载 MP4">下载</button>`
+        : "";
 
       el.innerHTML = `
         <div class="job-head" data-select="${job.id}">
@@ -406,7 +429,9 @@
           }">${job.status}</span>
           <span class="job-meta">${formatElapsed(job.elapsed)} · ${Math.round(job.progress || 0)}%</span>
           ${detailHtml}
+          ${downloadHtml}
           ${favoriteHtml}
+          ${archiveHtml}
           ${stopHtml}
         </div>
         <div class="bar"><span style="width:${Math.max(0, Math.min(100, job.progress || 0))}%"></span></div>
@@ -447,9 +472,23 @@
         }
       });
 
+      el.querySelector("[data-archive]")?.addEventListener("click", async (e) => {
+        e.stopPropagation();
+        try {
+          await api(`/api/jobs/${job.id}/archive`, { method: "POST" });
+          await refreshJobs();
+        } catch (err) {
+          alert("归档失败: " + err.message);
+        }
+      });
+
       el.querySelector("[data-detail]")?.addEventListener("click", (e) => {
         e.stopPropagation();
         openJobDetail(job);
+      });
+      el.querySelector("[data-download]")?.addEventListener("click", (e) => {
+        e.stopPropagation();
+        downloadMp4(job.output_url, job.title);
       });
       el.querySelector("[data-status]")?.addEventListener("click", (e) => {
         e.stopPropagation();
@@ -459,7 +498,7 @@
       el.querySelector("[data-select]")?.addEventListener("click", (e) => {
         if (
           e.target.closest(
-            "[data-expand],[data-check],[data-stop],[data-detail],[data-status],[data-favorite]"
+            "[data-expand],[data-check],[data-stop],[data-detail],[data-download],[data-status],[data-favorite],[data-archive]"
           )
         )
           return;
@@ -481,17 +520,26 @@
         (job.children || []).forEach((ch) => {
           const c = document.createElement("div");
           c.className = "child";
+          const childDownload = ch.output_url
+            ? `<button type="button" class="btn-ghost" data-child-download title="下载 MP4">下载</button>`
+            : "";
           c.innerHTML = `
             <div class="job-head">
               <span class="badge ${ch.kind}">${ch.kind === "merge" ? "合并" : "子段"}</span>
               <span class="job-title">${escapeHtml(ch.name)}</span>
               <span class="badge ${ch.status}">${ch.status}</span>
               <span class="job-meta">${formatElapsed(ch.elapsed)} · ${Math.round(ch.progress || 0)}%</span>
+              ${childDownload}
             </div>
             <div class="bar"><span style="width:${Math.max(0, Math.min(100, ch.progress || 0))}%"></span></div>
             ${ch.error ? `<div class="err">${escapeHtml(ch.error)}</div>` : ""}
           `;
-          c.addEventListener("click", () => {
+          c.querySelector("[data-child-download]")?.addEventListener("click", (e) => {
+            e.stopPropagation();
+            downloadMp4(ch.output_url, ch.name || job.title);
+          });
+          c.addEventListener("click", (e) => {
+            if (e.target.closest("[data-child-download]")) return;
             if (ch.output_url || ch.hls_url) playUrl(ch.output_url, ch.hls_url);
           });
           box.appendChild(c);
