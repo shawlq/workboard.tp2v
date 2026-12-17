@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TP2V</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">TP2V</div>
+    <div class="subtitle">Text / Picture → Video · Sulphur3</div>
+    <div class="sulphur-ctl">
+      <div id="comfyStatus" class="comfy-status" title="ComfyUI / Sulphur3">Sulphur …</div>
+      <button type="button" id="btnSettings" class="btn-gear" title="设置" aria-label="设置">⚙</button>
+    </div>
+  </header>
+
+  <div id="settingsPopover" class="settings-popover hidden" role="dialog" aria-label="设置">
+    <div class="settings-title">设置</div>
+    <label class="settings-row">
+      <input type="checkbox" id="chkShowFavorites" />
+      显示收藏夹
+    </label>
+  </div>
+
+  <main id="splitLR" class="split-lr">
+    <section id="leftPane" class="pane left-pane">
+      <div class="tabs">
+        <button type="button" class="tab active" data-tab="batch">批量生成</button>
+        <button type="button" class="tab" data-tab="long">长视频</button>
+      </div>
+
+      <div id="panelBatch" class="tab-panel active">
+        <div class="zone zone-top">
+          <label class="upload-btn">
+            <input id="batchFiles" type="file" accept="image/*" multiple hidden />
+            上传多个图片
+          </label>
+          <div id="batchThumbs" class="thumbs"></div>
+        </div>
+        <div class="zone zone-mid">
+          <label class="field-label" for="batchPrompt">提示词</label>
+          <textarea id="batchPrompt" placeholder="描述画面与镜头；可写 15s、864x480、竖屏 等">生成15s手机视频。自由发挥。</textarea>
+        </div>
+        <div class="zone zone-bot">
+          <button type="button" id="batchStart" class="primary">开始生成</button>
+        </div>
+      </div>
+
+      <div id="panelLong" class="tab-panel">
+        <div class="zone zone-top">
+          <label class="upload-btn">
+            <input id="longFile" type="file" accept="image/*" multiple hidden />
+            上传图片（可选，可多选）
+          </label>
+          <div class="frame-hint">序号：0=第1段首帧，k=第k段尾帧；未填序号的尾帧由提示词生成</div>
+          <div id="longThumbs" class="thumbs long-thumbs"></div>
+        </div>
+        <div class="zone zone-mid">
+          <div class="field-label">提示词（每个视频一份）</div>
+          <div id="longPrompts" class="long-prompts"></div>
+        </div>
+        <div class="zone zone-bot row">
+          <label class="inline-field">
+            视频数量
+            <input id="segmentCount" type="number" min="1" max="64" value="4" />
+          </label>
+          <button type="button" id="longStart" class="primary">开始生成</button>
+        </div>
+      </div>
+    </section>
+
+    <div id="vSplitter" class="splitter-v" title="拖动调整左右宽度"></div>
+
+    <section id="rightPane" class="pane right-pane">
+      <div id="splitTB" class="split-tb">
+        <div id="playerPane" class="player-pane">
+          <div class="pane-label">视频播放</div>
+          <video id="player" controls playsinline></video>
+          <div id="playerEmpty" class="empty-hint">选择任务或等待生成完成后播放</div>
+        </div>
+        <div id="hSplitter" class="splitter-h" title="拖动调整上下高度"></div>
+        <div id="jobsPane" class="jobs-pane">
+          <div class="comfy-queue-box">
+            <div class="jobs-toolbar">
+              <span class="pane-label">Comfy 引擎队列</span>
+              <div class="jobs-actions">
+                <button type="button" id="btnComfyInterrupt" class="btn-stop" title="中断当前正在执行的 prompt">中断当前</button>
+                <button type="button" id="btnComfyClear" class="btn-danger" title="清空等待中的 prompt">清空等待</button>
+                <button type="button" id="btnComfyFlush" class="btn-danger" title="中断当前并清空全部等待">全部清空</button>
+              </div>
+            </div>
+            <div id="comfyQueueInfo" class="comfy-queue-info">检测中…</div>
+            <div id="comfyQueueList" class="comfy-queue-list"></div>
+          </div>
+          <div class="jobs-toolbar jobs-toolbar-main">
+            <div class="job-bucket-tabs" id="jobBucketTabs">
+              <button type="button" class="job-bucket-tab active" data-bucket="queue">任务队列</button>
+              <button type="button" class="job-bucket-tab" data-bucket="archive">归档</button>
+              <button type="button" class="job-bucket-tab" data-bucket="favorites" id="tabFavorites" hidden>收藏夹</button>
+            </div>
+            <div class="jobs-actions">
+              <label class="chk-all"><input type="checkbox" id="selectAllJobs" /> 全选可删</label>
+              <button type="button" id="btnDeleteJobs" class="btn-danger" disabled>删除选中</button>
+            </div>
+          </div>
+          <div id="jobList" class="job-list"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="lightbox" class="lightbox hidden" role="dialog">
+    <button type="button" class="lightbox-close" id="lightboxClose" aria-label="关闭">×</button>
+    <img id="lightboxImg" alt="预览" />
+  </div>
+
+  <div id="jobDetail" class="job-detail-modal hidden" role="dialog" aria-modal="true">
+    <div class="job-detail-card">
+      <div class="job-detail-head">
+        <strong id="jobDetailTitle">任务详情</strong>
+        <button type="button" class="lightbox-close" id="jobDetailClose" aria-label="关闭">×</button>
+      </div>
+      <div class="job-detail-body">
+        <div id="jobDetailReasonBox" class="job-detail-reason hidden">
+          <div class="field-label">取消 / 失败原因</div>
+          <pre id="jobDetailReason" class="job-detail-prompt"></pre>
+        </div>
+        <div class="job-detail-carousel">
+          <div class="job-detail-image-wrap">
+            <button type="button" class="carousel-nav prev hidden" id="jobDetailPrev" aria-label="上一张">‹</button>
+            <img id="jobDetailImage" alt="帧图" />
+            <button type="button" class="carousel-nav next hidden" id="jobDetailNext" aria-label="下一张">›</button>
+            <div id="jobDetailImageEmpty" class="empty-hint">无首帧（纯提示词生成）</div>
+          </div>
+          <div id="jobDetailImageMeta" class="job-detail-image-meta hidden"></div>
+        </div>
+        <div class="job-detail-prompt-wrap">
+          <div class="field-label">提示词</div>
+          <pre id="jobDetailPrompt" class="job-detail-prompt"></pre>
+        </div>
+        <div class="job-detail-actions">
+          <button type="button" id="jobDetailRetry" class="primary hidden">重新执行</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>

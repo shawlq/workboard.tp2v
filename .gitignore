@@ -1,0 +1,32 @@
+.venv/
+.service.pid
+service.log
+__pycache__/
+*.pyc
+
+# Runtime data (uploads, outputs, jobs, media)
+data/**
+!data/**/.gitkeep
+
+# Video / media binaries (anywhere outside data/)
+*.mp4
+*.webm
+*.mkv
+*.mov
+*.avi
+*.m4v
+*.gif
+*.webp
+
+# HLS
+*.m3u8
+*.ts
+*.hls/
+
+# Image binaries
+*.jpg
+*.jpeg
+*.png
+*.bmp
+*.tiff
+*.tif

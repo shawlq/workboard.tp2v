@@ -1,0 +1,12 @@
+{
+  "host": "0.0.0.0",
+  "port": 12006,
+  "comfy_url": "http://127.0.0.1:8188",
+  "sulphur_service": "../models/Sulphur3-uncensored/service.sh",
+  "data_dir": "data",
+  "workflow_path": "workflows/sulphur3_webui_video_api.json",
+  "default_seconds": 15,
+  "default_size": "864x480",
+  "fps": 24,
+  "video_timeout": 1800
+}
